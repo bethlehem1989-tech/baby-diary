@@ -1,0 +1,18 @@
+{
+  "name": "健康小管家",
+  "short_name": "健康小管家",
+  "start_url": "/nainai",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f4f7f1",
+  "theme_color": "#25352d",
+  "icons": [
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ],
+  "id": "/nainai",
+  "description": "每天记健康、拍饭菜、听建议、看宝宝"
+}

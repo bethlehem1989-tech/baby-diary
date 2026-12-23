@@ -1,0 +1,90 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, cpSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { buildContext } from '../parent-health.js';
+
+test('parent health: permissions, isolated persistence, validation, attachments and grounded conversations', async t => {
+  const dir = mkdtempSync(join(tmpdir(),'parent-health-test-'));
+  const source = join(dirname(fileURLToPath(import.meta.url)),'..');
+  for (const file of ['server.js','push.js','payroll.js','schoolbook.js','elder.js','parent-health.js','wallet-analytics.js','package.json','public']) cpSync(join(source,file),join(dir,file),{recursive:true});
+  const calls=[];let simulateFailure=false;
+  const mock=http.createServer(async(req,res)=>{let raw='';for await(const c of req)raw+=c;const b=JSON.parse(raw);calls.push(b);if(simulateFailure){res.writeHead(503);res.end('{}');return;}res.setHeader('content-type','application/json');const system=b.system||b.messages[0].content;const image=JSON.stringify(b).includes('image_url')||JSON.stringify(b).includes('base64');const text=image?'测试图片原文：仅用于验证 OCR。':'根据 [档案]，请核对记录并向医生确认。';res.end(JSON.stringify(b.system?{model:b.model,content:[{type:'text',text}]}:{model:b.model,choices:[{message:{content:text}}]}));});
+  await new Promise(r=>mock.listen(0,'127.0.0.1',r));
+  const mockURL=`http://127.0.0.1:${mock.address().port}`;
+  writeFileSync(join(dir,'data.json'),JSON.stringify({records:[],summaries:{},meta:{seq:0,aiProviders:[{id:'test',name:'Mock',kind:'openai',baseUrl:mockURL,apiKey:'fixture-only',model:'fixture',use:'both',enabled:true},{id:'anthropic',name:'Mock Claude',kind:'anthropic',baseUrl:mockURL,apiKey:'fixture-only',model:'fixture',use:'both',enabled:true}]},staff:[{id:'S-test',name:'test staff',loginCode:'staff-test',active:true}]}));
+  const portServer=http.createServer();await new Promise(r=>portServer.listen(0,'127.0.0.1',r));const port=portServer.address().port;await new Promise(r=>portServer.close(r));
+  let child;
+  const start=async()=>{child=spawn(process.execPath,[join(dir,'server.js')],{env:{...process.env,PORT:String(port),HOST:'127.0.0.1',WALLET_PASSWORD:'wallet-test-only',ACCESS_PASSWORD:'family-test',ADMIN_PASSWORD:'admin-test',VIEWER_PASSWORD:'viewer-test',READ_TOKEN:'read-test',SESSION_SECRET:'fixture-session-only'},stdio:'ignore'});for(let i=0;i<80;i++){try{if((await fetch(base+'/api/health')).ok)return;}catch{}await new Promise(r=>setTimeout(r,50));}throw Error('test server did not start');};
+  const base=`http://127.0.0.1:${port}`;
+  t.after(async()=>{if(child&&!child.killed){const exit=new Promise(r=>child.once('exit',r));child.kill('SIGTERM');await exit;}await new Promise(r=>mock.close(r));rmSync(dir,{recursive:true,force:true});});
+  await start();
+  async function req(path,{cookie='',method='GET',body,headers={}}={}){const r=await fetch(base+path,{method,headers:{cookie,...(body?{'Content-Type':'application/json'}:{}),...headers},body:body?JSON.stringify(body):undefined});const text=await r.text();return {status:r.status,headers:r.headers,text,json:()=>JSON.parse(text)};}
+  const login=async password=>(await req('/api/login',{method:'POST',body:{password}})).headers.get('set-cookie').split(';')[0];
+  assert.equal((await req('/api/parents')).status,401);
+  assert.equal((await req('/api/parents',{headers:{Authorization:'Bearer read-test'}})).status,401);
+  const family=await login('family-test'),staff=await login('staff-test'),viewer=await login('viewer-test');
+  assert.equal((await req('/api/parents',{cookie:family})).status,403);
+  const adm=(await req('/api/admin/unlock',{cookie:family,method:'POST',body:{password:'admin-test'}})).headers.get('set-cookie').split(';')[0];
+  const cookie=family+'; '+adm;
+  for(const denied of [staff,viewer,staff+'; '+adm,viewer+'; '+adm])assert.equal((await req('/api/parents',{cookie:denied})).status,403);
+  assert.equal((await req('/parents',{cookie})).status,200);
+  assert.match((await req('/admin',{cookie})).text,/父母健康管理/);
+  let data=(await req('/api/parents',{cookie})).json();assert.equal(data.patients.length,2);assert(!JSON.stringify(data).includes('fixture-only'));
+  const fatherId=data.patients[0].id,motherId=data.patients[1].id;
+  const path=(kind,id=fatherId)=>`/api/parents/${id}/${kind}`;
+  const get=async()=> (await req('/api/parents',{cookie})).json();
+  const add=async(kind,body,pid=fatherId)=>{const p=(await get()).patients.find(p=>p.id===pid);return req(path(kind,pid),{cookie,method:'POST',body:{...body,revision:p.revision}});};
+  assert.equal((await add('profile',{name:'测试父亲',conditions:'father-only-marker',allergies:'未知',sex:'男',birthDate:'1955-01-01'})).status,200);
+  assert.equal((await add('profile',{name:'测试母亲',conditions:'mother-only-marker'},motherId)).status,200);
+  assert.equal((await req(path('profile'),{cookie,method:'POST',body:{name:'stale',revision:0}})).status,409);
+  assert.equal((await add('observations',{date:'2026-02-30',time:'08:00',systolic:120,diastolic:80})).status,400);
+  assert.equal((await add('observations',{date:'2026-10-01',time:'08:00',systolic:80,diastolic:120})).status,400);
+  assert.equal((await add('observations',{date:'2026-10-01',time:'08:00',systolic:180,diastolic:90})).status,200);
+  assert.equal((await add('observations',{date:'2026-10-01',time:'08:00',systolic:120})).status,400);
+  assert.equal((await add('records',{date:'2026-10-01',title:'测试病历',type:'住院',content:'father-only-record',verified:true})).status,200);
+  data=await get();const record=data.patients[0].records[0];
+  assert.equal((await add('medications',{date:'2026-10-01',name:'测试药',dose:'照抄医嘱',schedule:'照抄安排',sourceId:record.id})).status,200);
+  const activeMedication=(await get()).patients[0].medications[0];
+  assert.equal((await add('doses',{medicationId:activeMedication.id,at:'2026-10-01T08:00:00+08:00',note:'dose-only-marker'})).status,200);
+  assert.equal((await add('medications',{date:'2026-10-01',name:'测试药',dose:'照抄医嘱',schedule:'照抄安排',sourceId:record.id},motherId)).status,400);
+  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lS8AAAAASUVORK5CYII=','base64');
+  const upload=await fetch(base+path('files'),{method:'POST',headers:{cookie,'x-file-name':encodeURIComponent('测试.png')},body:png});assert.equal(upload.status,201);const file=await upload.json();
+  assert.equal((await req(path('files/'+file.id),{cookie:staff})).status,403);
+  assert.equal((await req(path('files/'+file.id,motherId),{cookie})).status,404);
+  const download=await fetch(base+path('files/'+file.id),{headers:{cookie}});assert.equal(download.status,200);assert.equal(download.headers.get('cache-control'),'no-store');assert.deepEqual(Buffer.from(await download.arrayBuffer()),png);
+  assert.equal((await fetch(base+path('files'),{method:'POST',headers:{cookie},body:'<script>evil</script>'})).status,400);
+  assert.equal((await add('records',{date:'2026-10-01',title:'越权附件',attachments:[file.id]},motherId)).status,400);
+  assert.equal((await req(path('ocr'),{cookie,method:'POST',body:{fileId:file.id,providerId:'test'}})).status,400);
+  assert.equal((await req(path('ocr'),{cookie,method:'POST',body:{fileId:file.id,providerId:'test',consent:true}})).json().requiresReview,true);
+  for(const providerId of ['test','anthropic']){
+    const r=await req(path('chat'),{cookie,method:'POST',body:{question:'请整理复诊材料',providerId,consent:true,threadId:'test-thread'}});
+    assert.equal(r.status,200);assert.equal(r.json().coverage.records,1);assert.equal(r.json().coverage.doses,1);assert(JSON.stringify(calls.at(-1)).includes('dose-only-marker'));
+    const call=calls.at(-1);const payload=JSON.stringify(call);assert(payload.includes('father-only-marker'));assert(payload.includes('father-only-record'));assert(!payload.includes('mother-only-marker'));assert(payload.includes('不能诊断'));assert(payload.includes('120'));assert(!payload.includes('data:image'));
+  }
+  assert.equal((await req(path('chat'),{cookie,method:'POST',body:{question:'Hi',providerId:'test'}})).status,400);
+  assert.equal((await req(path('chat'),{cookie,method:'POST',headers:{Origin:'https://evil.example'},body:{question:'Hi'}})).status,403);
+  simulateFailure=true;
+  assert.equal((await req(path('chat'),{cookie,method:'POST',body:{question:'失败测试',providerId:'test',consent:true}})).status,502);
+  assert.equal((await get()).patients[0].chats.length,2);
+  for(const endpoint of ['/api/feed','/api/export.json','/api/export.md']){const r=await req(endpoint,{cookie});assert(!r.text.includes('father-only'));assert(!r.text.includes('mother-only'));}
+  data=await get();let father=data.patients[0];
+  assert.equal((await req(path('records/'+record.id)+`?revision=${father.revision}`,{cookie,method:'DELETE'})).status,400);
+  const med=father.medications[0];
+  assert.equal((await add('medications/'+med.id,{...med,status:'已停用'})).status,200);
+  father=(await get()).patients[0];assert.equal(father.history.at(-1).previous.status,'在用');
+  const exit=new Promise(r=>child.once('exit',r));child.kill('SIGTERM');await exit;await start();
+  data=await get();assert.equal(data.patients[0].profile.conditions,'father-only-marker');assert.equal(data.patients[1].profile.conditions,'mother-only-marker');assert.equal(data.patients[0].chats.length,2);
+  const saved=JSON.parse(readFileSync(join(dir,'parent-health-data','health.json')));assert.equal(saved.patients[0].medications[0].status,'已停用');
+  const exported=(await req(path('export'),{cookie})).json();assert.equal(exported.patient.id,fatherId);assert(!JSON.stringify(exported).includes('mother-only'));
+  t.diagnostic('Validated real server login gates, both provider adapters (mock transport), atomic restart persistence, family isolation, upload permissions, source validation, AI consent, failure handling, stale edits, export privacy and medication change history.');
+});
+
+test('context reports coverage and truncation for long medical histories',()=>{
+  const p={profile:{name:'test'},records:Array.from({length:30},(_,i)=>({id:'R-'+i,title:'骨折'+i,content:'A'.repeat(14000),date:'2026-01-01'})),medications:[],observations:[],followups:[]};
+  const c=buildContext(p,'骨折');assert.equal(c.coverage.totalRecords,30);assert(c.coverage.records<30);assert(c.coverage.truncatedRecords>0);assert(JSON.stringify(c.data).length<65000);
+});

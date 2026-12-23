@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>父母健康 · 宝宝日记</title><link rel="stylesheet" href="/parents.css">
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar">
+    <a class="brand" href="/admin"><span class="brand-icon">家</span><span>家庭照护<span class="subbrand">宝宝日记 · 家长管理端</span></span></a>
+    <a class="back" href="/admin">← 返回宝宝工作台</a>
+    <div class="side-label">父母健康</div>
+    <nav aria-label="健康模块导航" id="navigation">
+      <button data-tab="overview" class="active"><span>◫</span>健康总览</button>
+      <button data-tab="records"><span>▤</span>病历与报告</button>
+      <button data-tab="medications"><span>✚</span>用药管理</button>
+      <button data-tab="observations"><span>⌁</span>健康记录</button>
+      <button data-tab="followups"><span>▦</span>复诊与待办</button>
+      <button data-tab="assistant"><span>✧</span>健康助手</button>
+      <button data-tab="mobile"><span>☏</span>长辈手机端</button>
+    </nav>
+    <div class="sidebar-note"><span class="small-label">把照顾，放在心上</span><p>把每次就医、每一份医嘱<br>连成一份完整的家庭记忆。</p><small>仅家长管理权限可访问</small></div>
+  </aside>
+  <div class="workspace">
+    <header class="topbar"><div><span class="breadcrumb">家庭照护 /</span> 父母健康</div><a href="/admin#/ai" class="settings">AI 设置 ↗</a></header>
+    <main>
+      <div class="page-heading"><div><div class="eyebrow">FAMILY HEALTH</div><h1>照顾父母，也从容一点。</h1><p>病历、用药和日常变化，放在一起，心里更有数。</p></div><button class="primary" id="quickRecord">＋ 记录健康情况</button></div>
+      <div id="status" role="status" aria-live="polite"></div>
+      <div id="locked" hidden class="card unlock"><h2>解锁父母健康档案</h2><p>这里使用家长管理密码，保护父母的病历与用药资料。</p><form id="unlockForm"><label>管理密码<input type="password" name="password" autocomplete="current-password" required></label><button class="primary">解锁档案</button></form><p class="muted">如果尚未登录，请先<a href="/login">登录家庭账号</a>。阿姨和只读账号无法访问。</p></div>
+      <div id="content" hidden>
+        <div class="family-row"><div id="patients" class="patient-switch" role="group" aria-label="选择家人"></div><button id="editProfile" class="quiet">编辑健康档案 ↗</button></div>
+        <div id="panel"></div>
+      </div>
+      <footer>健康助手帮助整理资料、理解信息与准备就医，诊断和治疗由医生决定。<br>长辈在手机端或微信里记录的血压异常、不适会生成提醒（见「长辈手机端」），服药打卡只记录实际情况，不是服药建议。</footer>
+    </main>
+  </div>
+</div>
+<dialog id="editor"><form id="editForm"><div class="dialog-head"><div><div class="eyebrow" id="formPatient"></div><h2 id="formTitle"></h2></div><button type="button" class="icon-button" id="closeEditor" aria-label="关闭">×</button></div><div id="formFields"></div><div id="formError" role="alert"></div><div class="dialog-actions"><button type="button" id="cancelEditor">取消</button><button type="submit" class="primary" id="saveEditor">保存记录</button></div></form></dialog>
+<script src="/parents.js" defer></script>
+</body></html>

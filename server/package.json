@@ -1,0 +1,20 @@
+{
+  "name": "baby-diary",
+  "version": "1.0.0",
+  "description": "自托管的家庭照护日记",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "setup": "node setup.js",
+    "start": "node server.js",
+    "test": "node --test tests/*.test.js",
+    "test:ui": "node tests/wallet-ui.mjs && node tests/parents-ui.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "playwright": "1.62.1"
+  }
+}

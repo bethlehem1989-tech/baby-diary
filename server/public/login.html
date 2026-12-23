@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-512.png">
+<link rel="icon" href="/icon-512.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="宝宝日记">
+<title>宝宝日记 · 登录</title>
+<style>
+  :root{--ink:#141414;--paper:#fff;--mist:#f6f4ef;--hairline:#e8e5dd;--caption:#8d887c;--c:#ffc531}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:#eceae4;
+    font-family:"PingFang SC","HarmonyOS Sans SC","Noto Sans SC","Microsoft YaHei",sans-serif;color:var(--ink)}
+  .wrap{max-width:420px;margin:0 auto;min-height:100dvh;background:var(--paper);
+    display:flex;flex-direction:column;justify-content:center;padding:0 28px}
+  .brand{display:flex;align-items:baseline;gap:10px;margin-bottom:6px}
+  h1{font-size:30px;font-weight:900;margin:0;letter-spacing:.02em}
+  .tag{font-size:11px;font-weight:700;background:var(--c);padding:3px 9px;border-radius:99px;letter-spacing:.06em}
+  .sub{color:var(--caption);font-size:15px;margin:0 0 28px}
+  .bar{width:40px;height:6px;border-radius:3px;background:var(--c);margin-bottom:22px}
+  label{font-size:14px;font-weight:700;display:block;margin-bottom:8px}
+  input{width:100%;padding:14px;border:1.5px solid var(--hairline);border-radius:12px;font-size:17px;font-family:inherit}
+  input:focus{outline:none;border-color:var(--ink)}
+  button{width:100%;margin-top:14px;padding:15px;border:none;border-radius:12px;background:var(--ink);color:#fff;
+    font-size:17px;font-weight:800;font-family:inherit;cursor:pointer}
+  button:active{transform:scale(.99)}
+  .err{color:#e2574b;font-size:14px;font-weight:600;margin-top:10px;min-height:20px}
+  .hint{color:var(--caption);font-size:12.5px;line-height:1.7;margin-top:22px;border-top:1.5px solid var(--hairline);padding-top:16px}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="brand"><h1>宝宝日记</h1><span class="tag">私密</span></div>
+    <p class="sub">记录宝宝每一天</p>
+    <div class="bar"></div>
+    <form id="f">
+      <label for="pw">访问密码</label>
+      <input id="pw" type="password" autocomplete="current-password" placeholder="请输入密码" autofocus>
+      <button type="submit">进入</button>
+      <div class="err" id="err"></div>
+    </form>
+    <p class="hint">这是一个私人家庭记录，只有知道密码的人能进入。<br>
+      密码由 家长 设置并告诉你，<b>每个人的密码不一样</b>——用你自己的那个进，
+      记录会自动写上你的名字，不用再手填「我是谁」。<br>
+      在这台手机上输入一次即可，之后 30 天不用再输。</p>
+  </div>
+<script>
+  const f = document.getElementById('f'), pw = document.getElementById('pw'), err = document.getElementById('err');
+  f.addEventListener('submit', async e => {
+    e.preventDefault(); err.textContent = '';
+    try {
+      const r = await fetch('/api/login', {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ password: pw.value })
+      });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok) {
+
+
+        if (j.who) {
+          err.style.color = '#1f9d63';
+          err.textContent = '欢迎，' + j.who + '！正在进入…';
+          setTimeout(() => { location.href = '/' + location.search; }, 800);
+        } else location.href = '/' + location.search;
+      }
+      else { err.textContent = '密码不对，再试一次'; pw.select(); }
+    } catch (e) { err.textContent = '连接服务器失败，检查网络'; }
+  });
+</script>
+</body>
+</html>
